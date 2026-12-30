@@ -46,29 +46,24 @@ class ColConfig(object):
 class Settings(object):
     """ object representing the config file
 
-    The object is initialised from a file. If no filename is given
-    'default.ini' is used.
+    The object is initialised from a file.
 
     """
 
-    def __init__(self, filename = None):
+    def __init__(self, filename):
         """ read config file and initialise object
 
         Parameters
         ----------
         filename : string
             path and name of the config file to read
-            (default: default.ini)
 
         Raises
         ------
-        RuntimeError
+        IOError
             if config file could not be read
 
         """
-        # open and read file
-        if filename == None:
-            filename = "config.ini"
         self._parser = configparser.RawConfigParser()
         loaded = self._parser.read(filename, encoding="utf-8")
         if len(loaded) == 0:

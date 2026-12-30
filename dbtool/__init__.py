@@ -1,5 +1,4 @@
 import os
-import logging
 import glob
 import configparser
 
@@ -7,8 +6,6 @@ from flask import Flask
 
 def create_app(config = None):
     app = Flask(__name__, instance_relative_config=True)
-    app.logger.setLevel(logging.DEBUG)
-
 
     if config is None:
         app.config.from_pyfile("config.py")
@@ -21,7 +18,7 @@ def create_app(config = None):
         conf = configparser.ConfigParser()
         conf.read(filename, encoding="utf-8") # !! encoding must be specified
         try:
-            users = conf.get("db", "allowed_users").split(",")
+            users = [u.strip().lower() for u in conf.get("db", "allowed_users").split(",")]
         except (configparser.NoOptionError, configparser.NoSectionError):
             app.logger.warning("Broken config file: %s (ignoring)", filename)
             continue
@@ -30,6 +27,7 @@ def create_app(config = None):
                 continue
             if user in app.config["USER"]:
                 app.logger.warning("User %s present in more then one config file. Ignoring %s", user, filename)
+                continue
             app.config["USER"][user] = filename
 
 
@@ -39,6 +37,14 @@ def create_app(config = None):
     except FileExistsError:
         pass
 
+
+    from oidchelper.flask import OIDC
+    OIDC(
+        app,
+        callback="main.handle_callback",
+        scope="openid email",
+        cache_location=app.instance_path,
+    )
 
     from flask_login import LoginManager
     login_manager = LoginManager()

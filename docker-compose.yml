@@ -1,10 +1,12 @@
-version: '3.8'
 services:
-  bookworm:
+  flask-app:
     build: .
     image: nc:flask-app
     volumes:
       - .:/var/www/flask-app
+      - ${OIDCHELPER_PATH}:/opt/oidchelper:ro
+    environment:
+      PYTHONPATH: /opt/oidchelper/src
     ports:
       - 5000:5000
     command: bash -c "cd /var/www/flask-app && source environment && flask run --host=0.0.0.0"

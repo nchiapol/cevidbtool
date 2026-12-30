@@ -1,60 +1,55 @@
-# -*- coding: utf-8 -*-
-""" cevidbtool - manage lists on CeviDB groups
-
-Copyright 2014, Nicola Chiapolini v/o Carbon, carbon@cevi.ch
-
-License: GNU General Public License version 3,
-         or (at your option) any later version.
-
-
-test_master.py -- test cases for cevidblib.master
-
-"""
-# ensure path is set correctly
-from path_helper import add_path
-add_path()
-add_path("../dbtool")
-
-import unittest
 import os
-import time
-from cevidblib.master import Master
-from constants import PERSONS, RESULT_DB
+import shutil
+import tempfile
+import unittest
+from unittest import mock
 
-class MockCfg(object):
-      column_keys = ['A', 'B', 'C', 'D', 'E', 'F', 'G']
-      pers_cols = [("A", "last_name"), ("B", "first_name"), ("C", "id")]
+import openpyxl
 
-class ConfigTesterFixture(unittest.TestCase):
+from dbtool.cevidblib.config import Settings
+from dbtool.cevidblib.master import Master
+from . import data_path
+
+
+class MasterTest(unittest.TestCase):
 
     def setUp(self):
-        self.master = Master(MockCfg())
+        self.tmp = tempfile.TemporaryDirectory()
+        self.file = os.path.join(self.tmp.name, "data.xlsx")
+        shutil.copy(data_path("test.xlsx"), self.file)
+        self.cfg = Settings(data_path("test.ini"))
+        self.db = mock.Mock()
 
-    def test_backup(self):
-        """ handling backup file works """
-        filename = "backup_test.txt"
-        backupname = time.strftime("%Y-%m-%d_")+filename
-        # moving original file to backup works
-        self.assertTrue(os.path.isfile(filename))
-        self.master.backup_file(filename)
-        self.assertFalse(os.path.isfile(filename))
-        self.assertTrue(os.path.isfile(backupname))
-        # error raised if backup file exists
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def rows(self):
+        ws = openpyxl.load_workbook(self.file).active
+        return [(ws.cell(r, 1).value, ws.cell(r, 2).value, ws.cell(r, 3).value)
+                for r in range(5, 9)]
+
+    def test_update_sorted_and_new_person(self):
+        self.db.get_group_members.return_value = [
+            {"id": "1", "last_name": "Jemand", "first_name": "Neu"},
+            {"id": "4", "last_name": "Allererste", "first_name": "Eine"},
+        ]
+        Master(self.cfg, db=self.db).run(self.file)
+        self.db.get_group_members.assert_called_once_with(42)
+        # sorted by last name; columns: A last name, B first name, C id
+        rows = self.rows()
+        names = [r[0] for r in rows]
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(rows[0], ("Allererste", "Eine", 4))
+        self.assertIn(("Jemand", "Neu", 1), rows)
+
+    def test_file_untouched_on_db_error(self):
+        self.db.get_group_members.side_effect = RuntimeError("boom")
+        with open(self.file, "rb") as f:
+            before = f.read()
         with self.assertRaises(RuntimeError):
-            self.master.backup_file(filename)
-        # restoring backup works
-        self.master.restore_backup()
-        self.assertTrue(os.path.isfile(filename))
-        self.assertFalse(os.path.isfile(backupname))
-
-    def test_updatepersons(self):
-        """ update_persons joins test lists correctly """
-        values = dict(PERSONS)
-        expect = dict(PERSONS)
-        expect["4"] = {"A": "Neue", "B": "Eine", "C": "4",
-         "D": "", "E": "", "F": "", "G": ''}
-        self.master.update_persons(values, RESULT_DB)
-        self.assertDictEqual(values, expect)
+            Master(self.cfg, db=self.db).run(self.file)
+        with open(self.file, "rb") as f:
+            self.assertEqual(f.read(), before)
 
 
 if __name__ == "__main__":

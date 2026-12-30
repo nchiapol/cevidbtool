@@ -5,5 +5,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="alert alert-danger">{{ user }} not allowed</div>
+<div class="alert alert-danger">
+  {% if user %}{{ user }} not allowed{% else %}Login failed{% endif %}
+</div>
 {% endblock %}

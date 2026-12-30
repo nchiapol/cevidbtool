@@ -10,13 +10,9 @@ License: GNU General Public License version 3,
 test_config.py -- test cases for cevidblib.config
 
 """
-# ensure path is set correctly
-from  path_helper import add_path
-add_path()
-add_path("../dbtool")
-
 import unittest
-import cevidblib.config as cfg
+import dbtool.cevidblib.config as cfg
+from . import data_path
 
 class ConfigTesterNoFixture(unittest.TestCase):
 
@@ -28,11 +24,11 @@ class ConfigTesterFixture(unittest.TestCase):
 
     @classmethod
     def setUpClass(self):
-        self.settings = cfg.Settings("test.ini")
+        self.settings = cfg.Settings(data_path("test.ini"))
 
     def test_simple_config(self):
         self.assertEqual(self.settings.db_url, "http://cevi.puzzle.ch/")
-        self.assertEqual(self.settings.default_mail, "tester@example.com")
+        self.assertEqual(self.settings.api_token, "test-token")
         self.assertEqual(self.settings.group_id, 42)
         self.assertEqual(self.settings.header_lines, 4)
         self.assertEqual(self.settings.footer_lines, 0)

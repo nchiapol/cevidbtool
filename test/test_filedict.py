@@ -10,16 +10,14 @@ License: GNU General Public License version 3,
 test_filedict.py -- test cases for cevidblib.filedict
 
 """
-# ensure path is set correctly
-from  path_helper import add_path
-add_path()
-add_path("../dbtool")
-
+import os
+import tempfile
 import unittest
-import cevidblib.filedict as fd
-from cevidblib.config import Settings
+import dbtool.cevidblib.filedict as fd
+from dbtool.cevidblib.config import Settings
 from random import randint
-from constants import PERSONS
+from .constants import PERSONS
+from . import data_path
 
 """ Mock objects and functions """
 class MockOpenpyxl(object):
@@ -68,8 +66,8 @@ class TestReader(unittest.TestCase):
 
     @classmethod
     def setUpClass(self):
-        self.cfg = Settings("test.ini")
-        self.reader = fd.XlsxReader(self.cfg, "test.xlsx")
+        self.cfg = Settings(data_path("test.ini"))
+        self.reader = fd.XlsxReader(self.cfg, data_path("test.xlsx"))
 
     def test_init_attributes(self):
         """ initialising the general attributes works """
@@ -103,21 +101,24 @@ class TestCopyWriter(unittest.TestCase):
 
     @classmethod
     def setUpClass(self):
-        self.cfg = Settings("test.ini")
-        self.reader = fd.XlsxReader(self.cfg, "test.xlsx")
-        self.writer = fd.XlsxWriter(self.cfg, "test_new.xlsx", self.reader)
+        self.cfg = Settings(data_path("test.ini"))
+        self.reader = fd.XlsxReader(self.cfg, data_path("test.xlsx"))
+        self.tmp = tempfile.TemporaryDirectory()
+        self.newfile = os.path.join(self.tmp.name, "test_new.xlsx")
+        self.writer = fd.XlsxWriter(self.cfg, self.newfile, self.reader)
         self.writer.fill(PERSONS)
 
     @classmethod
     def tearDownClass(self):
         self.writer.save()
+        self.tmp.cleanup()
 
     def test_attributes(self):
         """ general attributes correct after filling """
         self.assertEqual(self.writer._cfg, self.cfg)
         wb_type = fd.openpyxl.workbook.workbook.Workbook
         self.assertEqual(type(self.writer._wb), wb_type)
-        self.assertEqual(self.writer._filename, "test_new.xlsx")
+        self.assertEqual(self.writer._filename, self.newfile)
         self.assertEqual(self.writer._old_file, self.reader)
         self.assertEqual(self.writer._start_persons, 5)
         self.assertEqual(self.writer._start_footer, 8)
@@ -158,7 +159,7 @@ class TestWriterSimple(unittest.TestCase):
 
     @classmethod
     def setUpClass(self):
-        self.cfg = Settings("test.ini")
+        self.cfg = Settings(data_path("test.ini"))
         self.orig_openpyxl = fd.openpyxl
         fd.openpyxl = MockOpenpyxl()
         fd.openpyxl.utils = self.orig_openpyxl.utils
