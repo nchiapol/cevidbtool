@@ -17,8 +17,10 @@ from flask_wtf.file import FileRequired, FileAllowed
 from wtforms import FileField
 from oidchelper.exceptions import OIDCAuthError
 
+from .cevidblib.db import CeviDBError
+from .cevidblib.filedict import FileFormatError
 from .cevidblib.master import Master
-from .cevidblib.config import Settings
+from .cevidblib.config import ConfigError, Settings
 
 XLSX_MIMETYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -74,9 +76,14 @@ def index():
                 Master(settings=Settings(settings_file)).run(fullname)
                 with open(fullname, "rb") as f:
                     result = io.BytesIO(f.read())
-            except Exception as e:  # pylint: disable=broad-except
-                current_app.logger.exception("update failed for %s", user_)
+            except (CeviDBError, ConfigError, FileFormatError) as e:
+                current_app.logger.error("update failed for %s: %s", user_, e)
                 flash(f"Error: {e}", "danger")
+                return redirect(url_for('main.index'))
+            except Exception:  # pylint: disable=broad-except
+                current_app.logger.exception("unexpected error for %s", user_)
+                flash("Unexpected error, details were written to the server log.",
+                      "danger")
                 return redirect(url_for('main.index'))
         return send_file(
             result,

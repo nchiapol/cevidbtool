@@ -13,6 +13,11 @@ config.py - classes to manage configuration
 import configparser
 import openpyxl
 
+
+class ConfigError(Exception):
+    """ the config file is missing, incomplete or invalid """
+
+
 class ColConfig(object):
     """ object to represent column configuration
 
@@ -60,27 +65,40 @@ class Settings(object):
 
         Raises
         ------
-        IOError
-            if config file could not be read
+        ConfigError
+            if the config file could not be read, an entry is missing
+            or invalid, or the id or last_name column is not defined
 
         """
+        self._filename = filename
         self._parser = configparser.RawConfigParser()
-        loaded = self._parser.read(filename, encoding="utf-8")
+        try:
+            loaded = self._parser.read(filename, encoding="utf-8")
+        except (configparser.Error, UnicodeError) as e:
+            raise ConfigError("%s: cannot parse file (%s)" % (filename, e)) from e
         if len(loaded) == 0:
-            raise IOError("Failed to load config file")
+            raise ConfigError("%s: failed to load config file" % filename)
 
         # parse simple config values
-        self.db_url       = self._parser.get("db", "url")
-        self.api_token       = self._parser.get("db", "api_token")
-        self.group_id     = self._parser.getint("db", "groupid")
-        self.header_lines = self._parser.getint("file", "headerlines")
-        self.footer_lines = self._parser.getint("file", "footerlines")
-        self.freeze_column = self._parser.get("file", "freezecolumn")
+        self.db_url       = self._get("db", "url")
+        self.api_token    = self._get("db", "api_token")
+        self.group_id     = self._get("db", "groupid", int)
+        self.header_lines = self._get("file", "headerlines", int)
+        self.footer_lines = self._get("file", "footerlines", int)
+        self.freeze_column = self._get("file", "freezecolumn")
+        for name, value in (("headerlines", self.header_lines),
+                            ("footerlines", self.footer_lines)):
+            if value < 0:
+                raise ConfigError("%s: [file] %s must not be negative"
+                                  % (filename, name))
+        self._column_index(self.freeze_column, "[file] freezecolumn")
 
         # parse row config
         #   create dictionary with column objects
         #   {'A' : <<ColConfig Object>>, 'B' : <<...}
         col_def = {}
+        if not self._parser.has_section("rows"):
+            raise ConfigError("%s: missing section [rows]" % filename)
         for row in self._parser.items("rows"):
             group = "data"
             if len(row[1]) > 0:
@@ -88,7 +106,8 @@ class Settings(object):
                     group = "formula"
                 else:
                     group = "person"
-            col_def[openpyxl.utils.column_index_from_string(row[0])] = ColConfig(group, row[1])
+            index = self._column_index(row[0], "[rows] entry")
+            col_def[index] = ColConfig(group, row[1])
         self.columns = col_def
 
         #   create list of column keys: ['A', 'B', ...]
@@ -101,6 +120,38 @@ class Settings(object):
         for key, item in self.columns.items():
             if item.group == "person":
                 self.pers_cols.append((key, item.value))
+
+        for required in ("id", "last_name"):
+            if required not in [v for _, v in self.pers_cols]:
+                raise ConfigError("%s: no column with value '%s' in [rows]"
+                                  % (filename, required))
+
+    def _get(self, section, option, convert=str):
+        """ read a required option, raising ConfigError on any problem """
+        try:
+            value = self._parser.get(section, option).strip()
+        except configparser.NoSectionError:
+            raise ConfigError("%s: missing section [%s]"
+                              % (self._filename, section)) from None
+        except configparser.NoOptionError:
+            raise ConfigError("%s: missing option '%s' in section [%s]"
+                              % (self._filename, option, section)) from None
+        if value == "":
+            raise ConfigError("%s: option '%s' in section [%s] is empty"
+                              % (self._filename, option, section))
+        try:
+            return convert(value)
+        except ValueError:
+            raise ConfigError("%s: option '%s' in section [%s] must be a number, got '%s'"
+                              % (self._filename, option, section, value)) from None
+
+    def _column_index(self, letter, what):
+        """ convert column letter to index, raising ConfigError if invalid """
+        try:
+            return openpyxl.utils.column_index_from_string(letter)
+        except ValueError:
+            raise ConfigError("%s: %s '%s' is not a valid column letter"
+                              % (self._filename, what, letter)) from None
 
     def get_column_key(self, value):
         """ find key for column with given pre-defined value

@@ -32,6 +32,26 @@ def row2person(row):
         data[c.column] = c.value
     return data
 
+def person_sort_key(pers_id, last_name):
+    """ key to sort persons by last name
+
+    Parameters
+    ----------
+    pers_id : string or int
+        id of person (used to break ties, compared numerically)
+    last_name : any
+        value from the last name column
+
+    Returns
+    -------
+    key : tuple
+        persons without a last name sort last,
+        names are compared case-insensitively
+
+    """
+    name = "" if last_name is None else str(last_name).strip()
+    return (name == "", name.casefold(), int(pers_id))
+
 def to_coord(col, row):
     """ create coordinate string from column letter/number and row number
 
@@ -52,6 +72,10 @@ def to_coord(col, row):
         col = openpyxl.utils.get_column_letter(col)
     return "{0}{1}".format(col, row)
 
+class FileFormatError(ValueError):
+    """ the uploaded file does not match the configuration """
+
+
 class XlsxReader(object):
     """ Class to read xlsx file with person data from CeviDB """
 
@@ -67,7 +91,11 @@ class XlsxReader(object):
 
         """
         self._cfg = config
-        self._wb = openpyxl.load_workbook(filename)
+        try:
+            self._wb = openpyxl.load_workbook(filename)
+        except Exception as e:
+            raise FileFormatError(
+                "Not a valid xlsx file (xls, csv and damaged files are not supported)") from e
         self._start_persons = self._cfg.header_lines+1
 
         col_key = self._cfg.get_column_key("id")
@@ -79,6 +107,10 @@ class XlsxReader(object):
                 int(pers_id)
             except (ValueError, TypeError):
                 break
+            if pers_id in self._persons:
+                raise FileFormatError(
+                    "Duplicate id %s in row %d (first seen in row %d)"
+                    % (pers_id, row, self._start_persons+list(self._persons).index(pers_id)))
             selection = {
                     "min_col": self._cfg.column_keys[0],
                     "max_col": self._cfg.column_keys[-1],
@@ -89,6 +121,27 @@ class XlsxReader(object):
             self._persons[pers_id] = person
             row += 1
         self._start_footer = row
+        self._check_rows_after_persons(col_key)
+
+    def _check_rows_after_persons(self, id_col):
+        """ the person block must end in the footer, not in a bad id
+
+        Raises
+        ------
+        FileFormatError
+            if a row after the footer has data, which means a row in
+            the person block has an empty or non-numeric id
+        """
+        first_bad = self._start_footer + self._cfg.footer_lines
+        for row in self.active.iter_rows(min_row=first_bad,
+                                         min_col=self._cfg.column_keys[0],
+                                         max_col=self._cfg.column_keys[-1]):
+            if any(c.value not in (None, "") for c in row):
+                raise FileFormatError(
+                    "Unexpected data in row %d: expected the person list to end "
+                    "at row %d. Check for an empty or non-numeric id in column %s."
+                    % (row[0].row, self._start_footer-1,
+                       openpyxl.utils.get_column_letter(id_col)))
 
     def cell(self, cell):
         """ read value from cell at given coordinates
@@ -212,22 +265,14 @@ class XlsxWriter(object):
             dictionary with person data
 
         """
-        # create list with sorted names and person ids
-        # entrys have the form "lastname|id"
+        # sort by last name (case-insensitive), persons without a
+        # last name last, ties are broken by numeric id
         sort_col = self._cfg.get_column_key("last_name")
-        sorted_names = []
-        for p_key, p_person in list(persons.items()):
-            try:
-                sorted_names.append(p_person[sort_col]+"|"+p_key)
-            except TypeError:
-                # entry without a value in the sort_col
-                # -> fake a value that gets sorted last
-                sorted_names.append("zzz|"+p_key)
-        sorted_names.sort()
+        sorted_ids = sorted(
+            persons, key=lambda p_id: person_sort_key(p_id, persons[p_id][sort_col]))
         # write data for all persons to file (sorted)
-        for nr, pers in enumerate(sorted_names):
+        for nr, pers_id in enumerate(sorted_ids):
             row = nr+self._start_persons
-            pers_id = pers.split("|")[1]
             pers_data = persons[pers_id]
             # process data columns
             for col in self._cfg.column_keys:

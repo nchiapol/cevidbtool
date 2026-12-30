@@ -10,6 +10,8 @@ License: GNU General Public License version 3,
 test_config.py -- test cases for cevidblib.config
 
 """
+import os
+import tempfile
 import unittest
 import dbtool.cevidblib.config as cfg
 from . import data_path
@@ -17,8 +19,51 @@ from . import data_path
 class ConfigTesterNoFixture(unittest.TestCase):
 
     def test_file_open(self):
-        with self.assertRaises(IOError):
+        with self.assertRaises(cfg.ConfigError):
             settings = cfg.Settings("not_exisiting_file.ini")
+
+class ConfigTesterInvalid(unittest.TestCase):
+
+    def load(self, replace=None, drop=None, add=""):
+        with open(data_path("test.ini"), encoding="utf-8") as f:
+            text = f.read()
+        if replace:
+            self.assertIn(replace[0], text)
+            text = text.replace(*replace)
+        if drop:
+            text = "".join(l for l in text.splitlines(True)
+                           if not l.startswith(drop))
+        with tempfile.TemporaryDirectory() as tmp:
+            name = os.path.join(tmp, "bad.ini")
+            with open(name, "w", encoding="utf-8") as f:
+                f.write(text + add)
+            return cfg.Settings(name)
+
+    def assertConfigError(self, text, **kwargs):
+        with self.assertRaises(cfg.ConfigError) as ctx:
+            self.load(**kwargs)
+        self.assertIn(text, str(ctx.exception))
+
+    def test_missing_option(self):
+        self.assertConfigError("missing option 'groupid'", drop="groupid")
+
+    def test_missing_section(self):
+        self.assertConfigError("missing section [file]",
+                               replace=("[file]", "[other]"))
+
+    def test_invalid_number(self):
+        self.assertConfigError("must be a number, got 'abc'",
+                               replace=("groupid = 42", "groupid = abc"))
+
+    def test_invalid_column_letter(self):
+        self.assertConfigError("not a valid column letter", add="1 = id\n")
+
+    def test_missing_id_column(self):
+        self.assertConfigError("no column with value 'id'",
+                               replace=("c = id", "c ="))
+
+    def test_unparsable_file(self):
+        self.assertConfigError("cannot parse", add="no section header\n[x\n")
 
 class ConfigTesterFixture(unittest.TestCase):
 

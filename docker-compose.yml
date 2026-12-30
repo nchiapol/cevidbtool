@@ -4,7 +4,7 @@ services:
     image: nc:flask-app
     volumes:
       - .:/var/www/flask-app
-      - ${OIDCHELPER_PATH}:/opt/oidchelper:ro
+      - ${OIDCHELPER_PATH:?set OIDCHELPER_PATH to your oidchelper checkout}:/opt/oidchelper:ro
     environment:
       PYTHONPATH: /opt/oidchelper/src
     ports:

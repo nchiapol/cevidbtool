@@ -53,6 +53,16 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(fd.to_coord("ABC", "12345"), "ABC12345")
         self.assertEqual(fd.to_coord(4,6), "D6")
 
+    def test_sort_key(self):
+        """ persons are sorted case-insensitively, empty names last, ids numeric """
+        people = [("10", "de Roche"), ("9", "Zurbrügg"), ("2", None),
+                  ("3", ""), ("5", "Meier|Müller"), ("9", "Meier"),
+                  ("10", "Meier"), ("1", "Abt")]
+        ordered = sorted(people, key=lambda p: fd.person_sort_key(*p))
+        self.assertEqual(ordered, [
+            ("1", "Abt"), ("10", "de Roche"), ("9", "Meier"), ("10", "Meier"),
+            ("5", "Meier|Müller"), ("9", "Zurbrügg"), ("2", None), ("3", "")])
+
     def test_row2person(self):
         """ row of mock cells is correclty paresed into dict """
         value = [MockCell("A", "Eins"), MockCell("B", "Zwei"),

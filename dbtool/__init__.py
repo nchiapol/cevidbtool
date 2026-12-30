@@ -4,6 +4,8 @@ import configparser
 
 from flask import Flask
 
+from .cevidblib.config import ConfigError, Settings
+
 def create_app(config = None):
     app = Flask(__name__, instance_relative_config=True)
 
@@ -22,6 +24,10 @@ def create_app(config = None):
         except (configparser.NoOptionError, configparser.NoSectionError):
             app.logger.warning("Broken config file: %s (ignoring)", filename)
             continue
+        try:
+            Settings(filename)
+        except ConfigError as e:
+            app.logger.error("Invalid config: %s (users will see this error)", e)
         for user in users:
             if len(user) == 0:
                 continue
