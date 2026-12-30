@@ -44,6 +44,10 @@ class ConfigTesterInvalid(unittest.TestCase):
             self.load(**kwargs)
         self.assertIn(text, str(ctx.exception))
 
+    def test_url_must_be_https(self):
+        self.assertConfigError("must be an https:// url",
+                               replace=("url = https://", "url = http://"))
+
     def test_missing_option(self):
         self.assertConfigError("missing option 'groupid'", drop="groupid")
 
@@ -72,7 +76,7 @@ class ConfigTesterFixture(unittest.TestCase):
         self.settings = cfg.Settings(data_path("test.ini"))
 
     def test_simple_config(self):
-        self.assertEqual(self.settings.db_url, "http://cevi.puzzle.ch/")
+        self.assertEqual(self.settings.db_url, "https://cevi.puzzle.ch/")
         self.assertEqual(self.settings.api_token, "test-token")
         self.assertEqual(self.settings.group_id, 42)
         self.assertEqual(self.settings.header_lines, 4)

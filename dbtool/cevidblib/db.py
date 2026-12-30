@@ -13,6 +13,8 @@ https://github.com/hitobito/hitobito/blob/master/doc/developer/common/api/json_a
 
 """
 
+from urllib.parse import urlsplit, urlunsplit
+
 import requests
 
 MEDIA_TYPE = "application/vnd.api+json"
@@ -45,6 +47,10 @@ class CeviDB(object):
 
         """
         self._db_root = db_root.rstrip("/")
+        root = urlsplit(self._db_root)
+        if root.scheme != "https" or not root.netloc:
+            raise CeviDBError("Database url must be an https:// url")
+        self._netloc = root.netloc
         self._session = session or requests.Session()
         self._session.headers.update({
             "X-TOKEN": token,
@@ -79,9 +85,14 @@ class CeviDB(object):
         data, included = [], []
         while url:
             try:
-                res = self._session.get(url, params=params, timeout=TIMEOUT)
+                # redirects are not followed: they could send the token elsewhere
+                res = self._session.get(url, params=params, timeout=TIMEOUT,
+                                        allow_redirects=False)
             except requests.RequestException as e:
                 raise CeviDBError(f"Request failed: {e}") from e
+            if 300 <= res.status_code < 400:
+                raise CeviDBError(
+                    f"Database returned an unexpected redirect ({res.status_code})")
             if not res.ok:
                 raise CeviDBError(self._error_message(res))
             try:
@@ -93,9 +104,21 @@ class CeviDB(object):
                 raise CeviDBError("Unexpected response from database") from e
             # the next link already contains all query parameters
             params = None
-            if url and url.startswith("/"):
-                url = self._db_root + url
+            if url:
+                url = self._same_host_url(url)
         return data, included
+
+    def _same_host_url(self, url):
+        """ resolve a "next" link, accepting only links to the database host
+
+        The scheme is always taken from the database url, so a link
+        generated as http:// behind a proxy cannot downgrade the connection.
+        """
+        parts = urlsplit(url)
+        if parts.netloc and parts.netloc != self._netloc:
+            raise CeviDBError("Database returned a link to a different host")
+        return urlunsplit(
+            ("https", self._netloc, parts.path, parts.query, parts.fragment))
 
     @staticmethod
     def _error_message(res):

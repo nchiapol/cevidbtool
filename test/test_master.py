@@ -52,6 +52,18 @@ class MasterTest(unittest.TestCase):
         with open(self.file, "rb") as f:
             self.assertEqual(f.read(), before)
 
+    def test_db_values_never_become_formulas(self):
+        evil = '=HYPERLINK("https://evil.example","x")'
+        self.db.get_group_members.return_value = [
+            {"id": "4", "last_name": "Meier", "first_name": evil}]
+        Master(self.cfg, db=self.db).run(self.file)
+        ws = openpyxl.load_workbook(self.file).active
+        cells = [c for row in ws.iter_rows() for c in row if c.value == evil]
+        self.assertEqual(len(cells), 1)
+        self.assertEqual(cells[0].data_type, "s")
+        # formula columns configured in the .ini still work
+        self.assertEqual(ws.cell(cells[0].row, 7).data_type, "f")
+
     def modify(self, func):
         wb = openpyxl.load_workbook(self.file)
         func(wb.active)

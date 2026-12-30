@@ -52,6 +52,11 @@ def person_sort_key(pers_id, last_name):
     name = "" if last_name is None else str(last_name).strip()
     return (name == "", name.casefold(), int(pers_id))
 
+def is_formula_like(value):
+    """ True for strings a spreadsheet program could interpret as formula """
+    return isinstance(value, str) and value.startswith(
+        ("=", "+", "-", "@", "\t", "\r"))
+
 def to_coord(col, row):
     """ create coordinate string from column letter/number and row number
 
@@ -282,8 +287,11 @@ class XlsxWriter(object):
                 if col_config.group == "formula":
                     val = col_config.value.format(row=row, col=col)
                 # write data
-                cell_coord = to_coord(col, row)
-                self._wb.active[cell_coord].value = val
+                cell = self._wb.active[to_coord(col, row)]
+                cell.value = val
+                if col_config.group == "person" and is_formula_like(val):
+                    # values from the DB must never become live formulas
+                    cell.data_type = "s"
         self._start_footer = self._start_persons+len(persons)
 
     def fill(self, persons):

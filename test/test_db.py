@@ -53,6 +53,37 @@ class CeviDBTest(unittest.TestCase):
                          "https://db.example.org/api/roles?page[number]=2")
         self.assertIsNone(second.kwargs["params"])
 
+    def test_next_link_to_other_host_is_rejected(self):
+        for link in ("https://evil.example.com/api/roles",
+                     "//evil.example.com/api/roles"):
+            self.session.get.side_effect = [response(
+                {"data": [role(1, 5)], "included": [person(5, "A")],
+                 "links": {"next": link}})]
+            with self.assertRaisesRegex(CeviDBError, "different host"):
+                self.db.get_group_members(42)
+            self.assertEqual(self.session.get.call_count, 1)
+            self.session.get.reset_mock()
+
+    def test_next_link_is_upgraded_to_https(self):
+        self.session.get.side_effect = [
+            response({"data": [role(1, 5)], "included": [person(5, "A")],
+                      "links": {"next": "http://db.example.org/api/roles?p=2"}}),
+            response({"data": [], "included": []}),
+        ]
+        self.db.get_group_members(42)
+        self.assertEqual(self.session.get.call_args_list[1].args[0],
+                         "https://db.example.org/api/roles?p=2")
+
+    def test_redirects_are_not_followed(self):
+        self.session.get.return_value = response({}, 302, "Found")
+        with self.assertRaisesRegex(CeviDBError, "redirect"):
+            self.db.get_group_members(42)
+        self.assertFalse(self.session.get.call_args.kwargs["allow_redirects"])
+
+    def test_http_root_is_rejected(self):
+        with self.assertRaises(CeviDBError):
+            CeviDB("tok", "http://db.example.org", self.session)
+
     def test_error_response(self):
         self.session.get.return_value = response(
             {"errors": [{"detail": "Access denied"}]}, 403, "Forbidden")

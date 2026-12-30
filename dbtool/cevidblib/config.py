@@ -11,6 +11,7 @@ config.py - classes to manage configuration
 
 """
 import configparser
+from urllib.parse import urlsplit
 import openpyxl
 
 
@@ -81,6 +82,10 @@ class Settings(object):
 
         # parse simple config values
         self.db_url       = self._get("db", "url")
+        parts = urlsplit(self.db_url)
+        if parts.scheme != "https" or not parts.netloc:
+            raise ConfigError("%s: [db] url must be an https:// url, got '%s'"
+                              % (filename, self.db_url))
         self.api_token    = self._get("db", "api_token")
         self.group_id     = self._get("db", "groupid", int)
         self.header_lines = self._get("file", "headerlines", int)
