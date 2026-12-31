@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -qy --no-install-recommends \
   python3-flaskext.wtf \
   python3-flask-login \
   python3-openpyxl \
+  python3-defusedxml \
   python3-cryptography \
   python3-jwt \
   libjs-jquery \

@@ -6,6 +6,9 @@ from flask import Flask
 
 from .cevidblib.config import ConfigError, Settings
 
+PLACEHOLDER_SECRET_KEY = "replace-with-random-value"
+
+
 def create_app(config = None):
     app = Flask(__name__, instance_relative_config=True)
 
@@ -13,6 +16,18 @@ def create_app(config = None):
         app.config.from_pyfile("config.py")
     else:
         app.config.from_mapping(config)
+
+    secret_key = app.config.get("SECRET_KEY")
+    if (
+        not secret_key
+        or (isinstance(secret_key, str) and not secret_key.strip())
+        or secret_key == PLACEHOLDER_SECRET_KEY
+    ):
+        raise RuntimeError(
+            "SECRET_KEY must be set to a random value in instance/config.py"
+        )
+    if not app.config.get("TESTING") and len(secret_key) < 16:
+        app.logger.warning("SECRET_KEY is shorter than 16 characters")
 
 
     app.config["USER"] = {}

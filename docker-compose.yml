@@ -8,5 +8,5 @@ services:
     environment:
       PYTHONPATH: /opt/oidchelper/src
     ports:
-      - 5000:5000
+      - 127.0.0.1:5000:5000
     command: bash -c "cd /var/www/flask-app && source environment && flask run --host=0.0.0.0"

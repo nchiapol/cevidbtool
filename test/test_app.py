@@ -99,6 +99,20 @@ class AppTest(unittest.TestCase):
     def test_no_cleanup_endpoint(self):
         self.assertEqual(self.client.get("/cleanup").status_code, 404)
 
+    def test_missing_or_placeholder_secret_key_rejected(self):
+        base = {
+            "TESTING": True,
+            "OAUTH": {"provider": "https://idp.example.org",
+                      "id": "id", "secret": "secret"},
+        }
+        for bad in (None, "", "   ", "replace-with-random-value"):
+            with self.subTest(secret_key=bad):
+                cfg = dict(base)
+                if bad is not None:
+                    cfg["SECRET_KEY"] = bad
+                with self.assertRaises(RuntimeError):
+                    create_app(cfg)
+
 
 if __name__ == "__main__":
     unittest.main()
